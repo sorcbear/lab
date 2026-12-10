@@ -245,14 +245,14 @@ SC.roam={enter(){hideInstr();loadHome();st.phase='sit';st.hb=0;st.lock=0;st.cont
      st.lock=Math.abs(st.diff)<18?st.lock+dt:0;if(st.lock>1.0){st.phase='found';tone(990,0.2,'triangle',0.12);showInstr([st.contact==='flat'?(st.flatAxis!=null?'edge':'flat'):'wall'])}}
    if(st.phase==='found'){
      if(st.contact==='flat'){const s=trackStill(dt,flat());st.p=s;
-       if(s>1.0){const th=topH();if(st.flatAxis==null||(th!=null&&Math.abs(ax180(th,st.flatAxis))<20)){st.phase='got';st.t0=T;chime();hideInstr();addItem('gear')}
+       if(s>1.0){const th=topH();if(st.flatAxis==null||(th!=null&&Math.abs(ax180(th,st.flatAxis))<25)){st.phase='got';st.t0=T;chime();hideInstr();addItem('gear')}
          else if(!st.warned){st.warned=1;shake()}}
        if(s===0)st.warned=0}
      else{const s=trackStill(dt,upright());st.p=s;
        if(s>1.0){const hd=backH();if(hd!=null&&Math.abs(dA(hd,st.wallH))<30){st.phase='got';st.t0=T;chime();hideInstr();addItem('gear')}
          else if(!st.warned){st.warned=1;shake()}}
        if(s===0)st.warned=0;
-       if(!upright()&&!flat()&&Math.abs(st.diff)>60){st.phase='seek';showInstr(['find'])}}}
+       }}
    if(st.phase==='got'&&T-st.t0>2.0)go('dial');
    if(st.shake)st.shake=Math.max(0,st.shake-dt);},
  draw(){const cx=W/2,cy=H*0.55;
@@ -421,7 +421,7 @@ window.__sim=(a,b,g)=>{S.sim=true;setOri(a,b,g)};window.__go=go;window.__state=(
 window.__tap=()=>{tapHit=true};
 const f1=v=>v==null?'—':v.toFixed(0);
 function dbgUpdate(){if(dbg.style.display!=='block')return;
-  dbgTxt.textContent='版本 v6'+(HOME?'  关卡:家 目标 '+(HOME.target.name||'?')+'('+HOME.target.kind+(HOME.target.aim!=null?',有瞄准':',无瞄准')+')':'  关卡:默认')+'\nscene '+scene+'  t '+T.toFixed(1)+'\nα '+f1(S.a)+'  β '+f1(S.b)+'  γ '+f1(S.g)+(S.have?'':'  (无传感器)')+(S.sim?'  SIM':'')+'\n权限 '+(S.perm||'—')+'  UA '+(/MicroMessenger/i.test(navigator.userAgent)?'微信':/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Android/.test(navigator.userAgent)?'Android':'其他')+
+  dbgTxt.textContent='版本 v7'+(HOME?'  关卡:家 目标 '+(HOME.target.name||'?')+'('+HOME.target.kind+(HOME.target.aim!=null?',有瞄准':',无瞄准')+')':'  关卡:默认')+'\nscene '+scene+(st.phase?' / '+st.phase:'')+'  t '+T.toFixed(1)+'\nα '+f1(S.a)+'  β '+f1(S.b)+'  γ '+f1(S.g)+(S.have?'':'  (无传感器)')+(S.sim?'  SIM':'')+'\n权限 '+(S.perm||'—')+'  UA '+(/MicroMessenger/i.test(navigator.userAgent)?'微信':/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Android/.test(navigator.userAgent)?'Android':'其他')+
    '\n面朝 '+f1(faceH())+'°  背面 '+f1(backH())+'°  顶部 '+f1(topH())+'°\n仰角 '+f1(elev())+'°  '+(upright()?'竖直':flat()?'平放':'斜')+
    '\n转速 '+S.rate.toFixed(0)+'°/s  静止 '+stillT.toFixed(2)+'s\n起点 '+f1(anchor)+'°'+(st.target!=null?'  目标 '+f1(st.target)+'°  差 '+f1(st.diff):'')+
    (st.rot!=null?'  转 '+f1(st.rot):'')+(st.flatAxis!=null?'  桌边 '+f1(((st.flatAxis%360)+360)%360)+' 当前 '+f1(topH()):'')+'\nmic '+(mic.on?mic.lvl.toFixed(2)+' / 底噪 '+mic.floor.toFixed(3):'off')}
