@@ -46,6 +46,11 @@ html,body{height:100%;background:var(--paper);color:var(--ink);overflow:hidden;
 #again{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);
   width:64px;height:64px;border-radius:50%;border:2px solid var(--ink);background:none;display:none;place-items:center}
 #again svg{width:30px;height:30px;stroke:var(--ink);fill:none;stroke-width:2.4;stroke-linecap:round}
+#gate{position:fixed;inset:0;background:rgba(239,233,221,.96);display:none;place-items:center;z-index:4}
+#gate .g{display:flex;flex-direction:column;align-items:center;gap:26px}
+#gate svg{stroke:var(--ink);fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#retry{width:84px;height:84px;border-radius:50%;border:3px solid var(--ink);background:none;display:grid;place-items:center;animation:bob 2s ease-in-out infinite}
+#wx{display:none;position:fixed;top:calc(4px + env(safe-area-inset-top));right:8px}
 #dbgBtn{position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;width:34px;height:34px;border-radius:50%;
   border:1.5px solid var(--soft);background:none;color:var(--soft);font:600 13px monospace;z-index:6}
 #dbg{position:fixed;top:calc(50px + env(safe-area-inset-top));right:10px;left:10px;max-width:420px;margin-left:auto;
@@ -67,6 +72,13 @@ html,body{height:100%;background:var(--paper);color:var(--ink);overflow:hidden;
   <div class="hint">
     <svg width="40" height="40" viewBox="0 0 40 40"><path d="M8 16h6l8-7v22l-8-7H8z"/><path d="M27 14a8 8 0 0 1 0 12M31 10a14 14 0 0 1 0 20"/></svg>
     <svg width="40" height="40" viewBox="0 0 40 40"><rect x="13" y="5" width="14" height="30" rx="3"/><path d="M18 30h4"/><path d="M5 12v16M35 12v16" stroke-dasharray="2 4"/></svg>
+  </div>
+</div>
+<div id="gate">
+  <div class="g">
+    <svg width="120" height="120" viewBox="0 0 120 120"><rect x="42" y="18" width="36" height="72" rx="7"/><path d="M54 80h12"/><path d="M26 40a40 40 0 0 0 0 40M94 40a40 40 0 0 1 0 40" stroke-dasharray="4 6"/><path d="M22 100L98 20" stroke="#e8452c" stroke-width="6"/></svg>
+    <button id="retry" aria-label="retry"><svg width="44" height="44" viewBox="0 0 44 44"><path d="M34 22a12 12 0 1 1-4-9"/><path d="M31 6v8h-8"/></svg></button>
+    <svg id="wx" width="150" height="70" viewBox="0 0 150 70"><circle cx="112" cy="16" r="3" fill="#161412"/><circle cx="124" cy="16" r="3" fill="#161412"/><circle cx="136" cy="16" r="3" fill="#161412"/><path d="M20 58c30-4 62-16 82-34"/><path d="M90 22l12 2-3 12"/><circle cx="20" cy="58" r="8"/><path d="M20 50v16M12 58h16" stroke-width="1.6"/></svg>
   </div>
 </div>
 <button id="dbgBtn">i</button>
@@ -105,8 +117,8 @@ addEventListener('deviceorientation',e=>{if(S.sim||e.alpha==null)return;setOri(e
 const hdg=v=>{const m=Math.hypot(v[0],v[1]);return m<0.2?null:((Math.atan2(v[0],v[1])*R2D)+360)%360};
 const backH=()=>hdg(S.back), topH=()=>hdg(S.top);
 const faceH=()=>{const b=backH();return b==null?topH():b};      // 玩家面朝的方向
-const upright=()=>Math.abs(S.back[2])<0.36;                      // 屏幕接近竖直（贴墙）
-const flat=()=>Math.abs(S.back[2])>0.92;                          // 平放
+const upright=()=>S.have&&Math.abs(S.back[2])<0.36;                      // 屏幕接近竖直（贴墙）
+const flat=()=>S.have&&Math.abs(S.back[2])>0.92;                          // 平放
 const elev=()=>Math.asin(clamp(S.back[2],-1,1))*R2D;
 // 静止计时
 let stillT=0;
@@ -233,6 +245,10 @@ SC.roam={enter(){hideInstr();st.phase='sit';st.rel=100;st.target=(anchor+st.rel)
      for(let k=-180;k<180;k+=15){const dx=dA(k+anchor,f);if(Math.abs(dx)>60)continue;const px=W/2+dx/55*(W/2);ctx.beginPath();ctx.moveTo(px,H*0.62);ctx.lineTo(px,H*0.62+(k%45===0?16:8));ctx.stroke()}
      // 起点门的标记
      const da=dA(anchor,f);if(Math.abs(da)<60){const px=W/2+da/55*(W/2);line(2,'rgba(239,233,221,.8)');ctx.beginPath();ctx.moveTo(px-9,H*0.62-4);ctx.lineTo(px-9,H*0.62-22);ctx.arc(px,H*0.62-22,9,Math.PI,0);ctx.lineTo(px+9,H*0.62-4);ctx.stroke()}
+     // 罗盘：箭头指向小墨（朝上 = 就在前方）
+     {const cx2=W/2,cy2=H*0.17,rr=38;line(2.5,'rgba(239,233,221,.9)');ctx.beginPath();ctx.arc(cx2,cy2,rr,0,Math.PI*2);ctx.stroke();
+      ctx.save();ctx.translate(cx2,cy2);ctx.rotate(st.diff*D2R);ctx.fillStyle=RED;ctx.beginPath();ctx.moveTo(0,-rr+4);ctx.lineTo(-13,8);ctx.lineTo(0,1);ctx.lineTo(13,8);ctx.fill();ctx.restore();
+      ctx.fillStyle='rgba(239,233,221,.9)';ctx.beginPath();ctx.moveTo(cx2,cy2-rr-12);ctx.lineTo(cx2-7,cy2-rr-2);ctx.lineTo(cx2+7,cy2-rr-2);ctx.fill()}
      // 小墨的脚印：从起点门一路通向它藏身的方向（随朝向移动）
      for(let k=8;k<=st.rel-8;k+=11){const dx=dA(anchor+k,f);if(Math.abs(dx)>60)continue;const px=W/2+dx/55*(W/2),py=H*0.62+(k/11%2?10:-6);
        ctx.fillStyle='rgba(239,233,221,'+(0.35+0.5*k/st.rel)+')';ctx.beginPath();ctx.ellipse(px,py,5,8,0.4,0,Math.PI*2);ctx.fill()}
@@ -346,13 +362,25 @@ document.getElementById('again').onclick=()=>{document.getElementById('again').s
 SC.intro={update(){},draw(){buddy(W/2,H*0.36,2.2,{closed:true,sq:Math.sin(T*1.5)*0.04})}};
 
 /* ================= 开始 ================= */
-document.getElementById('go').onclick=async()=>{
-  try{AC=new (window.AudioContext||window.webkitAudioContext)();await AC.resume()}catch(e){}
-  try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}
-  try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission()}catch(e){}
-  try{await navigator.wakeLock?.request('screen')}catch(e){}
-  hop();document.getElementById('start').style.display='none';go('door');
+function askSensors(){
+  const r=[];
+  try{if(window.DeviceOrientationEvent&&typeof DeviceOrientationEvent.requestPermission==='function')r.push(DeviceOrientationEvent.requestPermission())}catch(e){r.push(Promise.reject(e))}
+  try{if(window.DeviceMotionEvent&&typeof DeviceMotionEvent.requestPermission==='function')r.push(DeviceMotionEvent.requestPermission())}catch(e){}
+  Promise.allSettled(r).then(x=>{S.perm=x.length?x.map(v=>v.status==='fulfilled'?v.value:'error').join(','):'无需授权'});
+}
+function unlockAudio(){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();AC.resume();
+  const b=AC.createBuffer(1,1,22050),n=AC.createBufferSource();n.buffer=b;n.connect(AC.destination);n.start(0)}catch(e){}}
+let startedAt=0;
+document.getElementById('go').onclick=()=>{
+  askSensors();unlockAudio();
+  try{navigator.wakeLock?.request('screen').catch(()=>{})}catch(e){}
+  hop();document.getElementById('start').style.display='none';startedAt=now();go('door');
 };
+/* 传感器没数据：图示 + 重试 + （微信里）去浏览器打开 */
+const gate=document.getElementById('gate');
+document.getElementById('retry').onclick=()=>{askSensors();unlockAudio();startedAt=now()};
+if(/MicroMessenger/i.test(navigator.userAgent))document.getElementById('wx').style.display='block';
+function gateCheck(){const show=startedAt&&!S.have&&now()-startedAt>1.5;gate.style.display=show?'grid':'none'}
 
 /* ================= 调试 & 模拟 ================= */
 const dbg=document.getElementById('dbg'),dbgTxt=document.getElementById('dbgTxt');
@@ -366,7 +394,7 @@ window.__sim=(a,b,g)=>{S.sim=true;setOri(a,b,g)};window.__go=go;window.__state=(
 window.__tap=()=>{tapHit=true};
 const f1=v=>v==null?'—':v.toFixed(0);
 function dbgUpdate(){if(dbg.style.display!=='block')return;
-  dbgTxt.textContent='scene '+scene+'  t '+T.toFixed(1)+'\nα '+f1(S.a)+'  β '+f1(S.b)+'  γ '+f1(S.g)+(S.have?'':'  (无传感器)')+(S.sim?'  SIM':'')+
+  dbgTxt.textContent='scene '+scene+'  t '+T.toFixed(1)+'\nα '+f1(S.a)+'  β '+f1(S.b)+'  γ '+f1(S.g)+(S.have?'':'  (无传感器)')+(S.sim?'  SIM':'')+'\n权限 '+(S.perm||'—')+'  UA '+(/MicroMessenger/i.test(navigator.userAgent)?'微信':/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Android/.test(navigator.userAgent)?'Android':'其他')+
    '\n面朝 '+f1(faceH())+'°  背面 '+f1(backH())+'°  顶部 '+f1(topH())+'°\n仰角 '+f1(elev())+'°  '+(upright()?'竖直':flat()?'平放':'斜')+
    '\n转速 '+S.rate.toFixed(0)+'°/s  静止 '+stillT.toFixed(2)+'s\n起点 '+f1(anchor)+'°'+(st.target!=null?'  目标 '+f1(st.target)+'°  差 '+f1(st.diff):'')+
    (st.rot!=null?'  转 '+f1(st.rot):'')+'\nmic '+(mic.on?mic.lvl.toFixed(2)+' / 底噪 '+mic.floor.toFixed(3):'off')}
@@ -379,7 +407,7 @@ function loop(){const t=now(),dt=Math.min(t-last,0.05);last=t;T+=dt;
   // 纸纹
   ctx.strokeStyle='rgba(22,20,18,.05)';ctx.lineWidth=1;for(let y=24;y<H;y+=28){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
   try{SC[scene].update(dt);SC[scene].draw()}catch(e){console.error(e)}
-  dbgUpdate();requestAnimationFrame(loop)}
+  gateCheck();dbgUpdate();requestAnimationFrame(loop)}
 loop();
 }
 </script>
