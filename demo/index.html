@@ -135,7 +135,7 @@ function knock(){if(!AC)return;const t=AC.currentTime,n=AC.createBufferSource(),
   const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=900;const g=AC.createGain();g.gain.value=0.9;
   n.connect(f).connect(g).connect(AC.destination);n.start(t);tone(110,0.09,'sine',0.35,70)}
 const chime=()=>{[660,880,1320].forEach((f,i)=>setTimeout(()=>tone(f,0.35,'triangle',0.14),i*90))};
-const dud=()=>tone(180,0.25,'square',0.06,90);
+const dud=()=>{tone(180,0.3,'square',0.13,90);setTimeout(()=>tone(140,0.3,'square',0.1,70),160)};
 const click=()=>tone(1800,0.03,'square',0.05);
 const beat=c=>{tone(320+520*c,0.07,'triangle',0.12+0.12*c);setTimeout(()=>tone(260+420*c,0.06,'triangle',0.08+0.1*c),110)};
 const hop=()=>tone(420,0.15,'sine',0.14,900);
@@ -198,7 +198,7 @@ SC.door={enter(){showInstr(['wall']);st.next=1.2},
  update(dt){st.next-=dt;if(!st.done&&st.next<0){st.next=2.2;st.kn=0.35;knock();setTimeout(knock,260)}
    if(st.kn)st.kn=Math.max(0,st.kn-dt);
    if(!st.done){const s=trackStill(dt,upright());st.p=s/1.0;
-     if(s>1.0){st.done=1;st.anchor=faceH();anchor=st.anchor;hideInstr();chime();st.t0=T}}
+     if(s>1.0){st.done=1;st.anchor=faceH();anchor=st.anchor;anchorSet=true;hideInstr();chime();st.t0=T}}
    if(st.done&&T-st.t0>1.8)go('roam');},
  draw(){const cx=W/2,cy=H*0.4,dw=Math.min(W*0.5,200),dh=dw*1.7,jig=(st.kn?Math.sin(T*90)*3:0);
    ctx.save();ctx.translate(jig,0);line(2.6);
@@ -220,7 +220,8 @@ SC.door={enter(){showInstr(['wall']);st.next=1.2},
 };
 
 /* -- 2 它溜走：转身找方向，贴回来 -- */
-let anchor=0;
+let anchor=0,anchorSet=false;
+const AIM_TOL=18,EDGE_TOL=25,EDGE_MIN_SEP=40;   // 对准容差、桌边容差、启用桌边判定所需的最小走向差
 // 勘察数据：同一网站下 /survey/ 存的记录
 let HOME=null,clueImg=null;
 function loadHome(){HOME=null;clueImg=null;try{const pts=JSON.parse(localStorage.getItem('survey_v1')||'[]');
@@ -234,23 +235,28 @@ SC.roam={enter(){hideInstr();loadHome();st.phase='sit';st.hb=0;st.lock=0;st.cont
      st.wallH=t.kind==='wall'?((t.heading+off)%360+360)%360:null;
      st.disH=HOME.dis.filter(d=>d.kind==='wall').map(d=>((d.heading+off)%360+360)%360);
      // 平放目标：用桌边的走向区分（180° 对称）。只有干扰桌的走向明显不同才启用
-     if(t.kind==='flat'){const ax=t.heading+off,dis=HOME.dis.filter(d=>d.kind==='flat').map(d=>d.heading+off);
-       st.flatAxis=dis.some(d=>Math.abs(ax180(d,ax))>=40)?ax:null}}
+     st.hasAim=t.aim!=null;st.off=off;
+     if(t.kind==='flat'){const ax=((t.heading+off)%360+360)%360,dis=HOME.dis.filter(d=>d.kind==='flat').map(d=>d.heading+off);
+       const on=dis.some(d=>Math.abs(ax180(d,ax))>=EDGE_MIN_SEP);st.flatAxis=on?ax:null;
+       st.axisNote=on?'':(dis.length?'干扰桌走向差<'+EDGE_MIN_SEP+'°，关闭':'无平放干扰，关闭')}}
    else{st.target=(anchor+100)%360;st.wallH=st.target;st.disH=[]}
    st.rel=dA(st.target,anchor);st.side=st.rel>=0?1:-1},
  update(dt){const f=faceH();st.diff=f==null?180:dA(st.target,f);
    if(st.phase==='sit'&&T>1.6){st.phase='leap';hop()}
    if(st.phase==='leap'&&T>2.6){st.phase='seek';showInstr(['find'])}
    if(st.phase==='seek'){const c=clamp(1-Math.abs(st.diff)/120,0,1);st.c=c;st.hb-=dt;if(st.hb<0){st.hb=1.3-1.0*c;beat(c)}
-     st.lock=Math.abs(st.diff)<18?st.lock+dt:0;if(st.lock>1.0){st.phase='found';tone(990,0.2,'triangle',0.12);showInstr([st.contact==='flat'?(st.flatAxis!=null?'edge':'flat'):'wall'])}}
+     // 手机已经平放：顶部朝向不代表人面朝哪里，不参与对准；平放目标直接进入放置判定（不必先在原地对准）
+     const fl=flat();st.lock=(!fl&&Math.abs(st.diff)<AIM_TOL)?st.lock+dt:0;
+     if(st.lock>1.0||(fl&&st.contact==='flat')){st.phase='found';st.via=fl?'直接平放':'对准';tone(990,0.2,'triangle',0.12);showInstr([st.contact==='flat'?(st.flatAxis!=null?'edge':'flat'):'wall'])}}
    if(st.phase==='found'){
-     if(st.contact==='flat'){const s=trackStill(dt,flat());st.p=s;
-       if(s>1.0){const th=topH();if(st.flatAxis==null||(th!=null&&Math.abs(ax180(th,st.flatAxis))<25)){st.phase='got';st.t0=T;chime();hideInstr();addItem('gear')}
-         else if(!st.warned){st.warned=1;shake()}}
+     if(st.contact==='flat'){const s=trackStill(dt,flat());st.p=s;const th=topH();
+       st.axDiff=(st.flatAxis!=null&&th!=null)?ax180(th,st.flatAxis):null;
+       if(s>1.0){if(st.flatAxis==null||(st.axDiff!=null&&Math.abs(st.axDiff)<EDGE_TOL)){st.verdict='✓ 接回'+(st.axDiff!=null?' 轴差 '+st.axDiff.toFixed(0)+'°':'（未判桌边）');st.phase='got';st.t0=T;chime();hideInstr();addItem('gear')}
+         else if(!st.warned||T-st.warned>2.5){st.warned=T;st.verdict='✗ 桌边不符 轴差 '+(st.axDiff==null?'—':st.axDiff.toFixed(0))+'° 超出 ±'+EDGE_TOL+'°';shake()}}
        if(s===0)st.warned=0}
      else{const s=trackStill(dt,upright());st.p=s;
-       if(s>1.0){const hd=backH();if(hd!=null&&Math.abs(dA(hd,st.wallH))<30){st.phase='got';st.t0=T;chime();hideInstr();addItem('gear')}
-         else if(!st.warned){st.warned=1;shake()}}
+       if(s>1.0){const hd=backH();st.wallDiff=hd==null?null:dA(hd,st.wallH);if(hd!=null&&Math.abs(st.wallDiff)<30){st.verdict='✓ 接回 差 '+st.wallDiff.toFixed(0)+'°';st.phase='got';st.t0=T;chime();hideInstr();addItem('gear')}
+         else if(!st.warned||T-st.warned>2.5){st.warned=T;st.verdict='✗ 墙面不符 差 '+(st.wallDiff==null?'—':st.wallDiff.toFixed(0))+'° 超出 ±30°';shake()}}
        if(s===0)st.warned=0;
        }}
    if(st.phase==='got'&&T-st.t0>2.0)go('dial');
@@ -420,11 +426,19 @@ document.getElementById('simBox').addEventListener('input',e=>{const k=e.target.
 window.__sim=(a,b,g)=>{S.sim=true;setOri(a,b,g)};window.__go=go;window.__state=()=>({scene,st,S,inv:[...inv]});
 window.__tap=()=>{tapHit=true};
 const f1=v=>v==null?'—':v.toFixed(0);
+function roamDbg(){const fl=flat();
+  let s='\n── 接回 ──\n阶段 '+({sit:'坐着',leap:'跳走',seek:'寻找',found:'放置中',got:'已接回'}[st.phase]||st.phase)+(st.via?'（'+st.via+'）':'')+'  类型 '+(st.contact==='flat'?'平放':'贴墙')+'  瞄准 '+(st.hasAim?'有':'无')+
+    '\n锚定 '+(anchorSet?f1(anchor)+'°':'未锚定！请从 door 开始')+'  勘察起点 '+(HOME?f1(HOME.start.heading)+'°':'—')+'  偏移 '+f1(st.off);
+  if(st.contact==='flat')s+='\n桌边 '+(st.flatAxis!=null?f1(st.flatAxis)+'°':'—（'+(st.axisNote||'默认关卡')+'）')+'  当前顶部 '+f1(topH())+'°'+
+    '\n轴差 '+(st.axDiff!=null?f1(st.axDiff)+'°':'—')+'  阈值 ±'+EDGE_TOL+'°'+(st.axDiff!=null?(Math.abs(st.axDiff)<EDGE_TOL?'  ✓':'  ✗'):'');
+  else s+='\n墙面 '+f1(st.wallH)+'°  当前背面 '+f1(backH())+'°  阈值 ±30°';
+  s+='\n平放 '+(fl?'是':'否 |z| '+Math.abs(S.back[2]).toFixed(2)+'<0.92')+'  静止 '+stillT.toFixed(2)+'/1.0s  转速 '+S.rate.toFixed(0)+(S.rate>=14?'≥14 不算静止':'');
+  if(st.verdict)s+='\n上次判定 '+st.verdict;return s}
 function dbgUpdate(){if(dbg.style.display!=='block')return;
-  dbgTxt.textContent='版本 v7'+(HOME?'  关卡:家 目标 '+(HOME.target.name||'?')+'('+HOME.target.kind+(HOME.target.aim!=null?',有瞄准':',无瞄准')+')':'  关卡:默认')+'\nscene '+scene+(st.phase?' / '+st.phase:'')+'  t '+T.toFixed(1)+'\nα '+f1(S.a)+'  β '+f1(S.b)+'  γ '+f1(S.g)+(S.have?'':'  (无传感器)')+(S.sim?'  SIM':'')+'\n权限 '+(S.perm||'—')+'  UA '+(/MicroMessenger/i.test(navigator.userAgent)?'微信':/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Android/.test(navigator.userAgent)?'Android':'其他')+
+  dbgTxt.textContent='版本 v8'+(HOME?'  关卡:家 目标 '+(HOME.target.name||'?')+'('+HOME.target.kind+(HOME.target.aim!=null?',有瞄准':',无瞄准')+')':'  关卡:默认')+'\nscene '+scene+(st.phase?' / '+st.phase:'')+'  t '+T.toFixed(1)+'\nα '+f1(S.a)+'  β '+f1(S.b)+'  γ '+f1(S.g)+(S.have?'':'  (无传感器)')+(S.sim?'  SIM':'')+'\n权限 '+(S.perm||'—')+'  UA '+(/MicroMessenger/i.test(navigator.userAgent)?'微信':/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Android/.test(navigator.userAgent)?'Android':'其他')+
    '\n面朝 '+f1(faceH())+'°  背面 '+f1(backH())+'°  顶部 '+f1(topH())+'°\n仰角 '+f1(elev())+'°  '+(upright()?'竖直':flat()?'平放':'斜')+
    '\n转速 '+S.rate.toFixed(0)+'°/s  静止 '+stillT.toFixed(2)+'s\n起点 '+f1(anchor)+'°'+(st.target!=null?'  目标 '+f1(st.target)+'°  差 '+f1(st.diff):'')+
-   (st.rot!=null?'  转 '+f1(st.rot):'')+(st.flatAxis!=null?'  桌边 '+f1(((st.flatAxis%360)+360)%360)+' 当前 '+f1(topH()):'')+'\nmic '+(mic.on?mic.lvl.toFixed(2)+' / 底噪 '+mic.floor.toFixed(3):'off')}
+   (st.rot!=null?'  转 '+f1(st.rot):'')+(scene==='roam'?roamDbg():'')+'\nmic '+(mic.on?mic.lvl.toFixed(2)+' / 底噪 '+mic.floor.toFixed(3):'off')}
 
 /* ================= 主循环 ================= */
 let last=now();
