@@ -252,8 +252,8 @@ SC.roam={enter(){hideInstr();loadHome();st.phase='sit';st.hb=0;st.lock=0;st.cont
      if(st.contact==='flat'){const s=trackStill(dt,flat());st.p=s;const th=topH();
        st.axDiff=(st.flatAxis!=null&&th!=null)?ax180(th,st.flatAxis):null;
        if(s>1.0){if(st.flatAxis==null||(st.axDiff!=null&&Math.abs(st.axDiff)<EDGE_TOL)){st.verdict='✓ 接回'+(st.axDiff!=null?' 轴差 '+st.axDiff.toFixed(0)+'°':'（未判桌边）');st.phase='got';st.t0=T;chime();hideInstr();addItem('gear')}
-         else if(!st.warned||T-st.warned>2.5){st.warned=T;st.verdict='✗ 桌边不符 轴差 '+(st.axDiff==null?'—':st.axDiff.toFixed(0))+'° 超出 ±'+EDGE_TOL+'°';shake()}}
-       if(s===0)st.warned=0}
+         else if(!st.warned||T-st.warned>2.5){st.warned=T;st.rej=1;st.verdict='✗ 桌边不符 轴差 '+(st.axDiff==null?'—':st.axDiff.toFixed(0))+'° 超出 ±'+EDGE_TOL+'°';shake()}}
+       if(s===0){st.warned=0;st.rej=0}}
      else{const s=trackStill(dt,upright());st.p=s;
        if(s>1.0){const hd=backH();st.wallDiff=hd==null?null:dA(hd,st.wallH);if(hd!=null&&Math.abs(st.wallDiff)<30){st.verdict='✓ 接回 差 '+st.wallDiff.toFixed(0)+'°';st.phase='got';st.t0=T;chime();hideInstr();addItem('gear')}
          else if(!st.warned||T-st.warned>2.5){st.warned=T;st.verdict='✗ 墙面不符 差 '+(st.wallDiff==null?'—':st.wallDiff.toFixed(0))+'° 超出 ±30°';shake()}}
@@ -289,7 +289,10 @@ SC.roam={enter(){hideInstr();loadHome();st.phase='sit';st.hb=0;st.lock=0;st.cont
        ctx.save();ctx.beginPath();ctx.arc(ccx,ccy,cr,0,Math.PI*2);ctx.clip();ctx.filter='grayscale(1) contrast(1.8) brightness(1.1)';
        const iw=clueImg.naturalWidth,ih=clueImg.naturalHeight,sc=Math.max(2*cr/iw,2*cr/ih);ctx.drawImage(clueImg,ccx-iw*sc/2,ccy-ih*sc/2,iw*sc,ih*sc);ctx.restore();
        ctx.filter='none';line(3,PAPER);ctx.beginPath();ctx.arc(ccx,ccy,cr,0,Math.PI*2);ctx.stroke();line(4,PAPER);ctx.beginPath();ctx.moveTo(ccx+cr*0.72,ccy+cr*0.72);ctx.lineTo(ccx+cr*1.05,ccy+cr*1.05);ctx.stroke()}
-     if(st.phase==='found'){const sx=(st.shake?Math.sin(T*80)*8:0);eyes(x+sx,y,1.3,[Math.sin(T)*0.5,0]);ring(W/2,H-160,36,st.p)}}
+     if(st.phase==='found'){const sx=(st.shake?Math.sin(T*80)*8:0);eyes(x+sx,y,1.3,st.rej?[Math.sin(T*9),0.6]:[Math.sin(T)*0.5,0]);
+       if(st.rej){line(4,SOFT);ctx.setLineDash([6,8]);ctx.beginPath();ctx.arc(W/2,H-160,36,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+         line(5,INK);ctx.beginPath();ctx.moveTo(W/2-14,H-174);ctx.lineTo(W/2+14,H-146);ctx.moveTo(W/2+14,H-174);ctx.lineTo(W/2-14,H-146);ctx.stroke()}
+       else ring(W/2,H-160,36,st.p)}}
    else if(st.phase==='got'){const k=clamp((T-st.t0)/0.8,0,1);buddy(W/2,H*0.42+k*H*0.13,0.8+k*1.2,{look:[0,0.3]});
      ctx.save();ctx.translate(W/2+52,H*0.55);ctx.scale(1.5,1.5);ctx.translate(-17,-17);line(2.2);ctx.stroke(new Path2D('M17 12a5 5 0 1 0 .01 0M17 4v5M17 25v5M4 17h5M25 17h5'));ctx.restore()}}
 };
@@ -401,7 +404,8 @@ function askSensors(){
   try{if(window.DeviceMotionEvent&&typeof DeviceMotionEvent.requestPermission==='function')r.push(DeviceMotionEvent.requestPermission())}catch(e){}
   Promise.allSettled(r).then(x=>{S.perm=x.length?x.map(v=>v.status==='fulfilled'?v.value:'error').join(','):'无需授权'});
 }
-function unlockAudio(){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();AC.resume();
+function unlockAudio(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();AC.resume();
   const b=AC.createBuffer(1,1,22050),n=AC.createBufferSource();n.buffer=b;n.connect(AC.destination);n.start(0)}catch(e){}}
 let startedAt=0;
 document.getElementById('go').onclick=()=>{
@@ -435,7 +439,7 @@ function roamDbg(){const fl=flat();
   s+='\n平放 '+(fl?'是':'否 |z| '+Math.abs(S.back[2]).toFixed(2)+'<0.92')+'  静止 '+stillT.toFixed(2)+'/1.0s  转速 '+S.rate.toFixed(0)+(S.rate>=14?'≥14 不算静止':'');
   if(st.verdict)s+='\n上次判定 '+st.verdict;return s}
 function dbgUpdate(){if(dbg.style.display!=='block')return;
-  dbgTxt.textContent='版本 v8'+(HOME?'  关卡:家 目标 '+(HOME.target.name||'?')+'('+HOME.target.kind+(HOME.target.aim!=null?',有瞄准':',无瞄准')+')':'  关卡:默认')+'\nscene '+scene+(st.phase?' / '+st.phase:'')+'  t '+T.toFixed(1)+'\nα '+f1(S.a)+'  β '+f1(S.b)+'  γ '+f1(S.g)+(S.have?'':'  (无传感器)')+(S.sim?'  SIM':'')+'\n权限 '+(S.perm||'—')+'  UA '+(/MicroMessenger/i.test(navigator.userAgent)?'微信':/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Android/.test(navigator.userAgent)?'Android':'其他')+
+  dbgTxt.textContent='版本 v8.1'+(HOME?'  关卡:家 目标 '+(HOME.target.name||'?')+'('+HOME.target.kind+(HOME.target.aim!=null?',有瞄准':',无瞄准')+')':'  关卡:默认')+'\nscene '+scene+(st.phase?' / '+st.phase:'')+'  t '+T.toFixed(1)+'\nα '+f1(S.a)+'  β '+f1(S.b)+'  γ '+f1(S.g)+(S.have?'':'  (无传感器)')+(S.sim?'  SIM':'')+'\n权限 '+(S.perm||'—')+'  UA '+(/MicroMessenger/i.test(navigator.userAgent)?'微信':/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Android/.test(navigator.userAgent)?'Android':'其他')+
    '\n面朝 '+f1(faceH())+'°  背面 '+f1(backH())+'°  顶部 '+f1(topH())+'°\n仰角 '+f1(elev())+'°  '+(upright()?'竖直':flat()?'平放':'斜')+
    '\n转速 '+S.rate.toFixed(0)+'°/s  静止 '+stillT.toFixed(2)+'s\n起点 '+f1(anchor)+'°'+(st.target!=null?'  目标 '+f1(st.target)+'°  差 '+f1(st.diff):'')+
    (st.rot!=null?'  转 '+f1(st.rot):'')+(scene==='roam'?roamDbg():'')+'\nmic '+(mic.on?mic.lvl.toFixed(2)+' / 底噪 '+mic.floor.toFixed(3):'off')}
