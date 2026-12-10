@@ -35,7 +35,7 @@ button.pri{background:var(--ink);color:var(--paper)}button:disabled{opacity:.35}
 </head>
 <body>
 <h1>勘察记录</h1>
-<p class="sub">v1 · 记录物体的朝向、姿态和照片，导出后发给 Claude</p>
+<p class="sub">v2 · 记录物体的朝向、姿态和照片，导出后发给 Claude</p>
 <button id="start" class="pri">开始（授权传感器）</button>
 
 <div id="live">
@@ -57,7 +57,7 @@ button.pri{background:var(--ink);color:var(--paper)}button:disabled{opacity:.35}
   <button id="bCopy">复制数据（不含照片）</button>
   <button id="bClear">清空全部</button>
 </div>
-<p class="tip">贴墙记录：点按钮后，把手机背面贴平在物体上，保持不动，听到"嘀"就记好了。平放记录：把手机平放在桌面等水平面上，顶部朝向你想记录的方向。每个物体建议重复记录 2 到 3 次。</p>
+<p class="tip">贴墙记录：点按钮后，把手机背面贴平在物体上，保持不动，听到"嘀"就记好了。平放记录：把手机平放在桌面等水平面上，顶部朝向你想记录的方向。每个物体建议重复记录 2 到 3 次。从起点瞄准：站在起点位置，点物体卡片上的按钮，像拍照一样把手机摄像头对准那个物体，保持不动，听到"嘀"就记好了。这决定小墨跳走的方向。</p>
 
 <script>
 {
@@ -98,7 +98,9 @@ function tick(){const t=performance.now(),dt=(t-last)/1000;last=t;if(t/1000-S.la
   const face=upright()?hdg(S.back):flat()?hdg(S.top):(hdg(S.back)??hdg(S.top));
   $('rRel').textContent=pts.length&&face!=null?Math.round(relOf(face))+'°':(face!=null?Math.round(face)+'°':'—');
   $('rPose').textContent=poseName();$('rCmp').textContent=S.cmp!=null?Math.round(S.cmp)+'°':'—';
-  if(waiting){const ok=waiting==='wall'?upright():flat();still=(ok&&S.rate<12)?still+dt:0;
+  if(waiting&&waiting.startsWith('aim:')){const i=+waiting.slice(4),ok=S.have&&!flat();still=(ok&&S.rate<10)?still+dt:0;
+    if(still>0.8){const h=hdg(S.back)??hdg(S.top);if(h!=null&&pts[i]){pts[i].aim=+h.toFixed(1);save();render();beep(1200);$('status').textContent='已记录 #'+(i+1)+' 的瞄准方向'}waiting=null}}
+  else if(waiting){const ok=waiting==='wall'?upright():flat();still=(ok&&S.rate<12)?still+dt:0;
     if(still>1.0){record(waiting);waiting=null}}
   requestAnimationFrame(tick)}
 tick();
@@ -117,14 +119,16 @@ function render(){$('list').innerHTML=pts.map((p,i)=>{const rel=relOf(p.heading)
   '<select data-f="role">'+ROLES.map(r=>'<option'+(r===p.role?' selected':'')+'>'+r+'</option>').join('')+'</select></div>'+
   '<div class="ph"><label>整体照片<input type="file" accept="image/*" capture="environment" data-f="photoWhole">'+(p.photoWhole?'<img src="'+p.photoWhole+'">':'')+'</label>'+
   '<label>细节特写<input type="file" accept="image/*" capture="environment" data-f="photoDetail">'+(p.photoDetail?'<img src="'+p.photoDetail+'">':'')+'</label></div>'+
-  '<button class="del" data-del="'+i+'">删除</button></div>'}).join('')}
+  '<div class="row" style="margin-top:8px"><button data-aim="'+i+'" style="flex:1">'+(p.aim!=null?'瞄准 '+Math.round(relOf(p.aim))+'° · 重新瞄准':'从起点瞄准它')+'</button>'+
+  '<button class="del" data-del="'+i+'">删除</button></div></div>'}).join('')}
 const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 $('list').addEventListener('input',e=>{const el=e.target,card=el.closest('.pt');if(!card)return;const p=pts[+card.dataset.i],f=el.dataset.f;
   if(f==='name'){p.name=el.value;save()}
   if(f==='role'){p.role=el.value;save();render()}});
 $('list').addEventListener('change',e=>{const el=e.target,card=el.closest('.pt');if(!card||el.type!=='file'||!el.files[0])return;
   const p=pts[+card.dataset.i],f=el.dataset.f;shrink(el.files[0],900).then(u=>{p[f]=u;save();render()})});
-$('list').addEventListener('click',e=>{const d=e.target.dataset.del;if(d!=null){pts.splice(+d,1);save();render()}});
+$('list').addEventListener('click',e=>{const d=e.target.dataset.del;if(d!=null){pts.splice(+d,1);save();render();return}
+  const a=e.target.dataset.aim;if(a!=null){waiting='aim:'+a;still=0;$('status').textContent='站在起点，像拍照一样把手机对准这个物体，保持不动…'}});
 function shrink(file,max){return new Promise(res=>{const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');
   c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.72))};img.src=u})}
 

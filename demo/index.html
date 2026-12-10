@@ -219,22 +219,37 @@ SC.door={enter(){showInstr(['wall']);st.next=1.2},
 
 /* -- 2 它溜走：转身找方向，贴回来 -- */
 let anchor=0;
-SC.roam={enter(){hideInstr();st.phase='sit';st.rel=100;st.target=(anchor+st.rel)%360;st.hb=0;st.lock=0},
+// 勘察数据：同一网站下 /survey/ 存的记录
+let HOME=null,clueImg=null;
+function loadHome(){HOME=null;clueImg=null;try{const pts=JSON.parse(localStorage.getItem('survey_v1')||'[]');
+  const start=pts.find(p=>p.role==='起点')||pts[0],target=pts.find(p=>p.role==='目标'&&p!==start);
+  if(start&&target){HOME={start,target,dis:pts.filter(p=>p.role==='干扰')};
+    if(target.photoDetail||target.photoWhole){clueImg=new Image();clueImg.src=target.photoDetail||target.photoWhole}}}catch(e){}}
+loadHome();
+SC.roam={enter(){hideInstr();loadHome();st.phase='sit';st.hb=0;st.lock=0;st.contact='wall';
+   if(HOME){const off=anchor-HOME.start.heading,t=HOME.target;st.contact=t.kind;
+     st.target=(((t.aim!=null?t.aim:(t.kind==='wall'?t.heading:HOME.start.heading+100))+off)%360+360)%360;
+     st.wallH=t.kind==='wall'?((t.heading+off)%360+360)%360:null;
+     st.disH=HOME.dis.filter(d=>d.kind==='wall').map(d=>((d.heading+off)%360+360)%360)}
+   else{st.target=(anchor+100)%360;st.wallH=st.target;st.disH=[]}
+   st.rel=dA(st.target,anchor);st.side=st.rel>=0?1:-1},
  update(dt){const f=faceH();st.diff=f==null?180:dA(st.target,f);
    if(st.phase==='sit'&&T>1.6){st.phase='leap';hop()}
    if(st.phase==='leap'&&T>2.6){st.phase='seek';showInstr(['find'])}
    if(st.phase==='seek'){const c=clamp(1-Math.abs(st.diff)/120,0,1);st.c=c;st.hb-=dt;if(st.hb<0){st.hb=1.3-1.0*c;beat(c)}
-     st.lock=Math.abs(st.diff)<18?st.lock+dt:0;if(st.lock>1.0){st.phase='found';tone(990,0.2,'triangle',0.12);showInstr(['wall'])}}
-   if(st.phase==='found'){const s=trackStill(dt,upright());st.p=s;
-     if(s>1.0){if(Math.abs(st.diff)<35){st.phase='got';st.t0=T;chime();hideInstr();addItem('gear')}
-       else if(!st.warned){st.warned=1;shake()}}
-     if(s===0)st.warned=0;
-     if(Math.abs(st.diff)>60){st.phase='seek';showInstr(['find'])}}
+     st.lock=Math.abs(st.diff)<18?st.lock+dt:0;if(st.lock>1.0){st.phase='found';tone(990,0.2,'triangle',0.12);showInstr([st.contact==='flat'?'flat':'wall'])}}
+   if(st.phase==='found'){
+     if(st.contact==='flat'){const s=trackStill(dt,flat());st.p=s;if(s>1.0){st.phase='got';st.t0=T;chime();hideInstr();addItem('gear')}}
+     else{const s=trackStill(dt,upright());st.p=s;
+       if(s>1.0){const hd=backH();if(hd!=null&&Math.abs(dA(hd,st.wallH))<30){st.phase='got';st.t0=T;chime();hideInstr();addItem('gear')}
+         else if(!st.warned){st.warned=1;shake()}}
+       if(s===0)st.warned=0;
+       if(!upright()&&!flat()&&Math.abs(st.diff)>60){st.phase='seek';showInstr(['find'])}}}
    if(st.phase==='got'&&T-st.t0>2.0)go('dial');
    if(st.shake)st.shake=Math.max(0,st.shake-dt);},
  draw(){const cx=W/2,cy=H*0.55;
-   if(st.phase==='sit'){buddy(cx,cy,2,{look:[Math.sin(T*3)>0?1:-0.6,0],sq:Math.sin(T*6)*0.03})}
-   else if(st.phase==='leap'){const k=clamp(T-1.6,0,1);buddy(cx+k*k*W*0.8,cy-Math.sin(k*Math.PI)*160,2-k*0.8,{look:[1,-0.4],lean:k*40})}
+   if(st.phase==='sit'){buddy(cx,cy,2,{look:[Math.sin(T*3)>0?(st.side||1):-0.6*(st.side||1),0],sq:Math.sin(T*6)*0.03})}
+   else if(st.phase==='leap'){const k=clamp(T-1.6,0,1),sd=st.side||1;buddy(cx+sd*k*k*W*0.8,cy-Math.sin(k*Math.PI)*160,2-k*0.8,{look:[sd,-0.4],lean:sd*k*40})}
    else if(st.phase==='seek'||st.phase==='found'){
      const c=st.phase==='found'?1:st.c,x=clamp(W/2+(st.diff/55)*(W/2),18,W-18),y=H*0.42;
      ctx.fillStyle='rgba(22,20,18,'+(0.55-0.4*c)+')';ctx.fillRect(0,0,W,H);
@@ -250,12 +265,16 @@ SC.roam={enter(){hideInstr();st.phase='sit';st.rel=100;st.target=(anchor+st.rel)
       ctx.save();ctx.translate(cx2,cy2);ctx.rotate(st.diff*D2R);ctx.fillStyle=RED;ctx.beginPath();ctx.moveTo(0,-rr+4);ctx.lineTo(-13,8);ctx.lineTo(0,1);ctx.lineTo(13,8);ctx.fill();ctx.restore();
       ctx.fillStyle='rgba(239,233,221,.9)';ctx.beginPath();ctx.moveTo(cx2,cy2-rr-12);ctx.lineTo(cx2-7,cy2-rr-2);ctx.lineTo(cx2+7,cy2-rr-2);ctx.fill()}
      // 小墨的脚印：从起点门一路通向它藏身的方向（随朝向移动）
-     for(let k=8;k<=st.rel-8;k+=11){const dx=dA(anchor+k,f);if(Math.abs(dx)>60)continue;const px=W/2+dx/55*(W/2),py=H*0.62+(k/11%2?10:-6);
-       ctx.fillStyle='rgba(239,233,221,'+(0.35+0.5*k/st.rel)+')';ctx.beginPath();ctx.ellipse(px,py,5,8,0.4,0,Math.PI*2);ctx.fill()}
+     for(let k=8;k<=Math.abs(st.rel)-8;k+=11){const dx=dA(anchor+st.side*k,f);if(Math.abs(dx)>60)continue;const px=W/2+dx/55*(W/2),py=H*0.62+(k/11%2?10:-6);
+       ctx.fillStyle='rgba(239,233,221,'+(0.35+0.5*k/Math.abs(st.rel))+')';ctx.beginPath();ctx.ellipse(px,py,5,8,0.4,0,Math.PI*2);ctx.fill()}
      // 目标在视野外：边缘闪烁箭头
      if(Math.abs(st.diff)>40&&st.phase==='seek'){const side=st.diff>0?1:-1,ex=side>0?W-28:28,pulse=(T*1.6)%1;
        for(let i=0;i<3;i++){const a=clamp(1-Math.abs(pulse*3-i)/1.5,0.15,1);line(5,'rgba(232,69,44,'+a+')');const ox=ex-side*(2-i)*18;
          ctx.beginPath();ctx.moveTo(ox-side*10,y-18);ctx.lineTo(ox+side*6,y);ctx.lineTo(ox-side*10,y+18);ctx.stroke()}}
+     if(clueImg&&clueImg.complete&&clueImg.naturalWidth){const cr=Math.min(W,H)*0.15,ccx=W/2,ccy=H*0.74-20;
+       ctx.save();ctx.beginPath();ctx.arc(ccx,ccy,cr,0,Math.PI*2);ctx.clip();ctx.filter='grayscale(1) contrast(1.8) brightness(1.1)';
+       const iw=clueImg.naturalWidth,ih=clueImg.naturalHeight,sc=Math.max(2*cr/iw,2*cr/ih);ctx.drawImage(clueImg,ccx-iw*sc/2,ccy-ih*sc/2,iw*sc,ih*sc);ctx.restore();
+       ctx.filter='none';line(3,PAPER);ctx.beginPath();ctx.arc(ccx,ccy,cr,0,Math.PI*2);ctx.stroke();line(4,PAPER);ctx.beginPath();ctx.moveTo(ccx+cr*0.72,ccy+cr*0.72);ctx.lineTo(ccx+cr*1.05,ccy+cr*1.05);ctx.stroke()}
      if(st.phase==='found'){const sx=(st.shake?Math.sin(T*80)*8:0);eyes(x+sx,y,1.3,[Math.sin(T)*0.5,0]);ring(W/2,H-160,36,st.p)}}
    else if(st.phase==='got'){const k=clamp((T-st.t0)/0.8,0,1);buddy(W/2,H*0.42+k*H*0.13,0.8+k*1.2,{look:[0,0.3]});
      ctx.save();ctx.translate(W/2+52,H*0.55);ctx.scale(1.5,1.5);ctx.translate(-17,-17);line(2.2);ctx.stroke(new Path2D('M17 12a5 5 0 1 0 .01 0M17 4v5M17 25v5M4 17h5M25 17h5'));ctx.restore()}}
@@ -394,7 +413,7 @@ window.__sim=(a,b,g)=>{S.sim=true;setOri(a,b,g)};window.__go=go;window.__state=(
 window.__tap=()=>{tapHit=true};
 const f1=v=>v==null?'—':v.toFixed(0);
 function dbgUpdate(){if(dbg.style.display!=='block')return;
-  dbgTxt.textContent='版本 v4\nscene '+scene+'  t '+T.toFixed(1)+'\nα '+f1(S.a)+'  β '+f1(S.b)+'  γ '+f1(S.g)+(S.have?'':'  (无传感器)')+(S.sim?'  SIM':'')+'\n权限 '+(S.perm||'—')+'  UA '+(/MicroMessenger/i.test(navigator.userAgent)?'微信':/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Android/.test(navigator.userAgent)?'Android':'其他')+
+  dbgTxt.textContent='版本 v5'+(HOME?'  关卡:家 目标 '+(HOME.target.name||'?')+'('+HOME.target.kind+(HOME.target.aim!=null?',有瞄准':',无瞄准')+')':'  关卡:默认')+'\nscene '+scene+'  t '+T.toFixed(1)+'\nα '+f1(S.a)+'  β '+f1(S.b)+'  γ '+f1(S.g)+(S.have?'':'  (无传感器)')+(S.sim?'  SIM':'')+'\n权限 '+(S.perm||'—')+'  UA '+(/MicroMessenger/i.test(navigator.userAgent)?'微信':/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Android/.test(navigator.userAgent)?'Android':'其他')+
    '\n面朝 '+f1(faceH())+'°  背面 '+f1(backH())+'°  顶部 '+f1(topH())+'°\n仰角 '+f1(elev())+'°  '+(upright()?'竖直':flat()?'平放':'斜')+
    '\n转速 '+S.rate.toFixed(0)+'°/s  静止 '+stillT.toFixed(2)+'s\n起点 '+f1(anchor)+'°'+(st.target!=null?'  目标 '+f1(st.target)+'°  差 '+f1(st.diff):'')+
    (st.rot!=null?'  转 '+f1(st.rot):'')+'\nmic '+(mic.on?mic.lvl.toFixed(2)+' / 底噪 '+mic.floor.toFixed(3):'off')}
