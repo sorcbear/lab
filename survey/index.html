@@ -35,7 +35,7 @@ button.pri{background:var(--ink);color:var(--paper)}button:disabled{opacity:.35}
 </head>
 <body>
 <h1>勘察记录</h1>
-<p class="sub">v2 · 记录物体的朝向、姿态和照片，导出后发给 Claude</p>
+<p class="sub">v3 · 记录物体的朝向、姿态和照片，导出后发给 Claude</p>
 <button id="start" class="pri">开始（授权传感器）</button>
 
 <div id="live">
@@ -57,7 +57,7 @@ button.pri{background:var(--ink);color:var(--paper)}button:disabled{opacity:.35}
   <button id="bCopy">复制数据（不含照片）</button>
   <button id="bClear">清空全部</button>
 </div>
-<p class="tip">贴墙记录：点按钮后，把手机背面贴平在物体上，保持不动，听到"嘀"就记好了。平放记录：把手机平放在桌面等水平面上，顶部朝向你想记录的方向。每个物体建议重复记录 2 到 3 次。从起点瞄准：站在起点位置，点物体卡片上的按钮，像拍照一样把手机摄像头对准那个物体，保持不动，听到"嘀"就记好了。这决定小墨跳走的方向。</p>
+<p class="tip">贴墙记录：点按钮后，把手机背面贴平在物体上，保持不动，听到"嘀"就记好了。平放记录：把手机平放在桌面上，手机的长边贴着桌子的一条边，和桌边平行。每个物体建议重复记录 2 到 3 次。从起点瞄准：站在起点位置，点物体卡片上的按钮，像拍照一样把手机摄像头对准那个物体，保持不动，听到"嘀"就记好了。这决定小墨跳走的方向。</p>
 
 <script>
 {
@@ -106,7 +106,7 @@ function tick(){const t=performance.now(),dt=(t-last)/1000;last=t;if(t/1000-S.la
 tick();
 function record(kind){const h=kind==='wall'?hdg(S.back):hdg(S.top);
   const tilt=kind==='wall'?Math.round(Math.asin(clamp(S.back[2],-1,1))*R2D):Math.round(Math.max(Math.abs(S.b),Math.abs(S.g)));
-  pts.push({id:Date.now(),kind,heading:+h.toFixed(1),tilt,compass:S.cmp!=null?+S.cmp.toFixed(1):null,name:'',role:pts.length?'目标':'起点',photoWhole:null,photoDetail:null,time:new Date().toLocaleString('zh-CN')});
+  pts.push({id:Date.now(),kind,heading:+h.toFixed(1),tilt,compass:S.cmp!=null?+S.cmp.toFixed(1):null,name:'',role:!pts.length?'起点':pts.some(q=>q.role==='目标')?'其他':'目标',photoWhole:null,photoDetail:null,time:new Date().toLocaleString('zh-CN')});
   save();render();beep();$('status').textContent='已记录 #'+pts.length;setTimeout(()=>{if(!waiting)$('status').textContent=''},2500)}
 
 /* 列表 */

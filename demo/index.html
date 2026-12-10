@@ -94,6 +94,7 @@ addEventListener('resize',resize);resize();
 const PAPER='#efe9dd',INK='#161412',RED='#e8452c',SOFT='#b9b1a2';
 const R2D=180/Math.PI,D2R=Math.PI/180;
 const dA=(a,b)=>((a-b+540)%360+360)%360-180;           // 角度差 -180..180
+const ax180=(a,b)=>{const d=dA(a,b);return d>90?d-180:d<-90?d+180:d};   // 轴向差（不分正反）
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const now=()=>performance.now()/1000;
 
@@ -143,6 +144,7 @@ const hop=()=>tone(420,0.15,'sine',0.14,900);
 const IC={
  wall:'<svg viewBox="0 0 64 64"><path d="M46 6v52"/><path d="M46 12l8-6M46 22l8-6M46 32l8-6M46 42l8-6M46 52l8-6"/><rect x="33" y="14" width="9" height="36" rx="2"/><path d="M12 32h14M20 26l6 6-6 6"/></svg>',
  flat:'<svg viewBox="0 0 64 64"><path d="M4 46h56"/><path d="M14 40l10-8h30l-10 8z"/><path d="M8 50l4 4M20 50l4 4M32 50l4 4M44 50l4 4"/></svg>',
+ edge:'<svg viewBox="0 0 64 64"><path d="M6 50L30 30h30L36 50z" stroke-width="1.6"/><path d="M6 50h30" stroke="#e8452c" stroke-width="3.5"/><path d="M11 44l7-6h16l-7 6z"/></svg>',
  rot:'<svg viewBox="0 0 64 64"><path d="M50 32a18 18 0 1 1-6-13.4"/><path d="M46 8v11h-11"/><circle cx="32" cy="32" r="3" fill="#161412"/></svg>',
  knock:'<svg viewBox="0 0 64 64"><path d="M44 8v48"/><path d="M14 26h14a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H14z"/><path d="M18 26v16M23 26v16"/><path d="M36 24a10 10 0 0 1 0 16M38 18a17 17 0 0 1 0 28"/></svg>',
  tilt:'<svg viewBox="0 0 64 64"><path d="M14 38l10-8h26l-10 8z"/><path d="M8 22a28 28 0 0 1 14-10M56 22a28 28 0 0 0-14-10"/><path d="M8 22l1-7M8 22l7 1M56 22l-1-7M56 22l-7 1"/><circle cx="31" cy="34" r="2.5" fill="#161412"/></svg>',
@@ -230,16 +232,22 @@ SC.roam={enter(){hideInstr();loadHome();st.phase='sit';st.hb=0;st.lock=0;st.cont
    if(HOME){const off=anchor-HOME.start.heading,t=HOME.target;st.contact=t.kind;
      st.target=(((t.aim!=null?t.aim:(t.kind==='wall'?t.heading:HOME.start.heading+100))+off)%360+360)%360;
      st.wallH=t.kind==='wall'?((t.heading+off)%360+360)%360:null;
-     st.disH=HOME.dis.filter(d=>d.kind==='wall').map(d=>((d.heading+off)%360+360)%360)}
+     st.disH=HOME.dis.filter(d=>d.kind==='wall').map(d=>((d.heading+off)%360+360)%360);
+     // 平放目标：用桌边的走向区分（180° 对称）。只有干扰桌的走向明显不同才启用
+     if(t.kind==='flat'){const ax=t.heading+off,dis=HOME.dis.filter(d=>d.kind==='flat').map(d=>d.heading+off);
+       st.flatAxis=dis.some(d=>Math.abs(ax180(d,ax))>=40)?ax:null}}
    else{st.target=(anchor+100)%360;st.wallH=st.target;st.disH=[]}
    st.rel=dA(st.target,anchor);st.side=st.rel>=0?1:-1},
  update(dt){const f=faceH();st.diff=f==null?180:dA(st.target,f);
    if(st.phase==='sit'&&T>1.6){st.phase='leap';hop()}
    if(st.phase==='leap'&&T>2.6){st.phase='seek';showInstr(['find'])}
    if(st.phase==='seek'){const c=clamp(1-Math.abs(st.diff)/120,0,1);st.c=c;st.hb-=dt;if(st.hb<0){st.hb=1.3-1.0*c;beat(c)}
-     st.lock=Math.abs(st.diff)<18?st.lock+dt:0;if(st.lock>1.0){st.phase='found';tone(990,0.2,'triangle',0.12);showInstr([st.contact==='flat'?'flat':'wall'])}}
+     st.lock=Math.abs(st.diff)<18?st.lock+dt:0;if(st.lock>1.0){st.phase='found';tone(990,0.2,'triangle',0.12);showInstr([st.contact==='flat'?(st.flatAxis!=null?'edge':'flat'):'wall'])}}
    if(st.phase==='found'){
-     if(st.contact==='flat'){const s=trackStill(dt,flat());st.p=s;if(s>1.0){st.phase='got';st.t0=T;chime();hideInstr();addItem('gear')}}
+     if(st.contact==='flat'){const s=trackStill(dt,flat());st.p=s;
+       if(s>1.0){const th=topH();if(st.flatAxis==null||(th!=null&&Math.abs(ax180(th,st.flatAxis))<20)){st.phase='got';st.t0=T;chime();hideInstr();addItem('gear')}
+         else if(!st.warned){st.warned=1;shake()}}
+       if(s===0)st.warned=0}
      else{const s=trackStill(dt,upright());st.p=s;
        if(s>1.0){const hd=backH();if(hd!=null&&Math.abs(dA(hd,st.wallH))<30){st.phase='got';st.t0=T;chime();hideInstr();addItem('gear')}
          else if(!st.warned){st.warned=1;shake()}}
@@ -413,10 +421,10 @@ window.__sim=(a,b,g)=>{S.sim=true;setOri(a,b,g)};window.__go=go;window.__state=(
 window.__tap=()=>{tapHit=true};
 const f1=v=>v==null?'—':v.toFixed(0);
 function dbgUpdate(){if(dbg.style.display!=='block')return;
-  dbgTxt.textContent='版本 v5'+(HOME?'  关卡:家 目标 '+(HOME.target.name||'?')+'('+HOME.target.kind+(HOME.target.aim!=null?',有瞄准':',无瞄准')+')':'  关卡:默认')+'\nscene '+scene+'  t '+T.toFixed(1)+'\nα '+f1(S.a)+'  β '+f1(S.b)+'  γ '+f1(S.g)+(S.have?'':'  (无传感器)')+(S.sim?'  SIM':'')+'\n权限 '+(S.perm||'—')+'  UA '+(/MicroMessenger/i.test(navigator.userAgent)?'微信':/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Android/.test(navigator.userAgent)?'Android':'其他')+
+  dbgTxt.textContent='版本 v6'+(HOME?'  关卡:家 目标 '+(HOME.target.name||'?')+'('+HOME.target.kind+(HOME.target.aim!=null?',有瞄准':',无瞄准')+')':'  关卡:默认')+'\nscene '+scene+'  t '+T.toFixed(1)+'\nα '+f1(S.a)+'  β '+f1(S.b)+'  γ '+f1(S.g)+(S.have?'':'  (无传感器)')+(S.sim?'  SIM':'')+'\n权限 '+(S.perm||'—')+'  UA '+(/MicroMessenger/i.test(navigator.userAgent)?'微信':/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Android/.test(navigator.userAgent)?'Android':'其他')+
    '\n面朝 '+f1(faceH())+'°  背面 '+f1(backH())+'°  顶部 '+f1(topH())+'°\n仰角 '+f1(elev())+'°  '+(upright()?'竖直':flat()?'平放':'斜')+
    '\n转速 '+S.rate.toFixed(0)+'°/s  静止 '+stillT.toFixed(2)+'s\n起点 '+f1(anchor)+'°'+(st.target!=null?'  目标 '+f1(st.target)+'°  差 '+f1(st.diff):'')+
-   (st.rot!=null?'  转 '+f1(st.rot):'')+'\nmic '+(mic.on?mic.lvl.toFixed(2)+' / 底噪 '+mic.floor.toFixed(3):'off')}
+   (st.rot!=null?'  转 '+f1(st.rot):'')+(st.flatAxis!=null?'  桌边 '+f1(((st.flatAxis%360)+360)%360)+' 当前 '+f1(topH()):'')+'\nmic '+(mic.on?mic.lvl.toFixed(2)+' / 底噪 '+mic.floor.toFixed(3):'off')}
 
 /* ================= 主循环 ================= */
 let last=now();
